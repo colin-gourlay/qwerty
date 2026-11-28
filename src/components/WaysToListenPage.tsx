@@ -17,14 +17,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { STATION_CONFIG, RECEPTION_TIPS } from '@/data/config'
-import { useAudioPlayer } from '@/components/AudioPlayerContext'
+import { useAudioPlayer, getListenActionLabel } from '@/components/AudioPlayerContext'
 import SoundWave from '@/components/SoundWave'
 import FrequencyFinder from '@/components/FrequencyFinder'
 
 const FM_RADIO_TIPS_ID = 'fm-radio-tips'
 
 export default function WaysToListenPage() {
-  const { togglePlay, isPlaying } = useAudioPlayer()
+  const { togglePlay, isPlaying, isActive, isLoading, status } = useAudioPlayer()
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16">
@@ -96,9 +96,11 @@ export default function WaysToListenPage() {
                           size="sm"
                           className="w-full gap-2 mt-1"
                           onClick={togglePlay}
+                          aria-pressed={isActive}
+                          aria-label={`${isPlaying ? 'Pause' : 'Play'} ${STATION_CONFIG.name}`}
                         >
                           <Play weight="fill" className="h-4 w-4" />
-                          {isPlaying ? 'Playing' : 'Click Here'}
+                          {isPlaying ? 'Playing' : isLoading ? 'Connecting…' : 'Click Here'}
                         </Button>
                       </div>
                     </div>
@@ -180,9 +182,10 @@ export default function WaysToListenPage() {
                 size="lg"
                 className="gap-2 animate-pulse-subtle hover:animate-none flex-shrink-0"
                 onClick={togglePlay}
+                aria-pressed={isActive}
               >
                 <Play weight="fill" className="h-5 w-5" />
-                {isPlaying ? 'Now Playing' : 'Listen Live'}
+                {getListenActionLabel(status)}
                 {isPlaying && <SoundWave />}
               </Button>
             </div>
