@@ -97,6 +97,10 @@ function TitleManager() {
 }
 
 export default function App() {
+  // AudioPlayerProvider wraps BrowserRouter so the single audio element it owns
+  // is never remounted by client-side navigation — keep it above the router to
+  // preserve uninterrupted playback across route changes. FloatingAudioPlayer and
+  // every "Listen Live" control read the same shared state from this provider.
   return (
     <AudioPlayerProvider streamUrl={STREAM_URL}>
       <BrowserRouter>
