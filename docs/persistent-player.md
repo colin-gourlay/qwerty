@@ -16,8 +16,12 @@ The player is built around a **single, durable `HTMLAudioElement`** that is
 created once and reused for the whole session.
 
 - `AudioPlayerProvider` (`src/components/AudioPlayerContext.tsx`) owns that one
-  audio element and all playback state (`isPlaying`, `isBuffering`, `hasError`,
-  `volume`, `isMuted`).
+  audio element and all playback state. Playback is modelled as an explicit
+  `status` state machine — `idle`, `connecting`, `buffering`, `playing`, or
+  `error` — derived from the audio element's own events (`loadstart`, `waiting`,
+  `stalled`, `playing`, `error`, `ended`) rather than inferred from a button
+  press. Convenience flags (`isPlaying`, `isLoading`, `isActive`, `hasError`)
+  and `volume` / `isMuted` are derived from it.
 - The provider is mounted **above** `BrowserRouter` in `src/App.tsx`. React only
   re-renders what is inside `<Routes>` when the URL changes, so the provider —
   and the audio element it holds — is never unmounted by client-side navigation.
@@ -37,6 +41,30 @@ created once and reused for the whole session.
 Because playback state lives in the provider rather than in the presentational
 player, re-rendering, expanding, or collapsing the `FloatingAudioPlayer` view
 does not touch the audio element either.
+
+## Playback status vs. live broadcast
+
+The player distinguishes the listener's **playback** state from the station's
+**broadcast** state, because the two are independent: Sundown Radio streams
+24/7, so it can be on air even while this listener's player is paused.
+
+- **Playback status** drives the main control's icon, label, and loading/disabled
+  behaviour, plus a concise status line and a polite screen-reader announcement:
+  - `idle` — "Ready to play", play icon.
+  - `connecting` — "Connecting…", spinner; pressed while opening the stream.
+  - `buffering` — "Buffering…", spinner; playback had started then stalled.
+  - `playing` — "On air", pause icon.
+  - `error` — "Can't connect — press retry", retry icon.
+  The control is **never disabled**: while connecting or buffering it acts as a
+  stop button, so a stuck connection can always be cancelled and the listener is
+  never trapped. A connection that never starts within a timeout is treated as an
+  `error` so the UI cannot spin forever.
+- **Broadcast context** — the "LIVE" badge and the "On Air" programme — is driven
+  by the schedule (`useCurrentShow`), not by playback, and stays visible whether
+  the listener is playing, paused, or recovering from an error.
+- The header "Now Playing" / "Listen Live" call-to-action reads the same shared
+  status, so it is always synchronised with the `FloatingAudioPlayer` and never
+  shows "Now Playing" until audio is actually playing.
 
 ## What is preserved across client-side navigation
 
@@ -70,8 +98,10 @@ on load. After a reload the player returns to a safe, ready state:
   preferences are session state and are not written to storage.
 
 Streaming errors are also handled gracefully: if the stream cannot be reached
-the player surfaces "Stream unavailable — tap play to retry" and pressing play
-retries, all on the same single audio element.
+the player enters the `error` state and surfaces a concise "Can't connect —
+press retry" message with a dedicated retry control. Retrying re-opens the
+stream on the same single audio element, so recovery never creates a duplicate
+audio session.
 
 ## Maintainer guardrails
 
@@ -82,9 +112,12 @@ To preserve uninterrupted playback across navigation, keep these invariants:
 2. Keep a single audio element. Do not add another `new Audio(...)`, `<audio>`
    element, or parallel play/pause path; route every control through
    `useAudioPlayer()`.
-3. Keep the audio-creation effect's dependency list limited to `streamUrl`.
-   Adding `volume`, `isMuted`, or `isPlaying` would recreate the element and cut
-   off the stream.
+3. Keep the audio-creation effect keyed on `streamUrl` only. Its other
+   dependencies (`clearConnectTimeout`, `failPlayback`) are `useCallback`-stable,
+   so the effect still runs once per stream URL. Never add `volume`, `isMuted`,
+   `status`, or `isPlaying` — that would recreate the element and cut off the
+   stream. Status transitions use refs (`intendRef`, `startedRef`) inside the
+   long-lived event listeners so they never need the effect to re-run.
 4. Use `<Link>` for internal navigation; reserve plain `<a href>` for external
    URLs and `tel:` / `mailto:` links.
 

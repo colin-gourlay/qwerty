@@ -21,7 +21,7 @@ import { presenters } from '@/data/presenters'
 import { hasUpcomingGigs, upcomingGigs } from '@/data/gigs'
 import stationLogo from '@/assets/images/sundown-radio-logo.svg'
 import SoundWave from '@/components/SoundWave'
-import { AudioPlayerProvider, useAudioPlayer } from '@/components/AudioPlayerContext'
+import { AudioPlayerProvider, useAudioPlayer, getListenActionLabel } from '@/components/AudioPlayerContext'
 import FloatingAudioPlayer from '@/components/FloatingAudioPlayer'
 import SocialLinks from '@/components/SocialLinks'
 import CoverageMap from '@/components/CoverageMap'
@@ -143,7 +143,7 @@ function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
   const location = useLocation()
-  const { togglePlay, isPlaying } = useAudioPlayer()
+  const { togglePlay, isPlaying, isActive: isPlayerActive, status } = useAudioPlayer()
 
   useEffect(() => {
     const handleScroll = () => {
@@ -194,10 +194,10 @@ function Header() {
               size="sm" 
               className="gap-2 animate-pulse-subtle hover:animate-none bg-secondary hover:bg-secondary/90 text-secondary-foreground"
               onClick={togglePlay}
-              aria-pressed={isPlaying}
+              aria-pressed={isPlayerActive}
             >
               <Play weight="fill" className="h-4 w-4" aria-hidden="true" />
-              {isPlaying ? 'Now Playing' : 'Listen Live'}
+              {getListenActionLabel(status)}
               {isPlaying && <SoundWave />}
             </Button>
             <Button 
@@ -246,10 +246,10 @@ function Header() {
                     togglePlay()
                     setMobileMenuOpen(false)
                   }}
-                  aria-pressed={isPlaying}
+                  aria-pressed={isPlayerActive}
                 >
                   <Play weight="fill" className="h-4 w-4" aria-hidden="true" />
-                  {isPlaying ? 'Now Playing' : 'Listen Live'}
+                  {getListenActionLabel(status)}
                   {isPlaying && <SoundWave />}
                 </Button>
                 <Button 
@@ -272,7 +272,7 @@ function Header() {
 }
 
 function HomePage() {
-  const { togglePlay, isPlaying } = useAudioPlayer()
+  const { togglePlay, isPlaying, isActive, status } = useAudioPlayer()
   const homepageShows = shows.filter((show) => show.featured).slice(0, MAX_HOMEPAGE_SHOWS)
 
   return (
@@ -301,10 +301,10 @@ function HomePage() {
                   size="lg"
                   className="gap-2 animate-pulse-subtle hover:animate-none bg-amber-200 hover:bg-amber-100 text-slate-950 shadow-xl hover:shadow-2xl transition-all duration-300"
                   onClick={togglePlay}
-                  aria-pressed={isPlaying}
+                  aria-pressed={isActive}
                 >
                   <Play weight="fill" className="h-5 w-5" aria-hidden="true" />
-                  {isPlaying ? 'Now Playing' : 'Listen Live'}
+                  {getListenActionLabel(status)}
                   {isPlaying && <SoundWave />}
                 </Button>
                 <Button size="lg" variant="outline" asChild className="bg-slate-950/20 backdrop-blur-sm border-amber-100/40 text-white hover:bg-amber-100/15 shadow-lg">

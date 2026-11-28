@@ -1,4 +1,4 @@
-import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap } from '@phosphor-icons/react'
+import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { useAudioPlayer } from './AudioPlayerContext'
@@ -6,24 +6,50 @@ import { STATION_CONFIG } from '@/data/config'
 import { useCurrentShow } from '@/hooks/use-current-show'
 
 export default function FloatingAudioPlayer() {
-  const { isPlaying, isBuffering, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
+  const { status, isPlaying, isLoading, isActive, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
   const { currentShow, currentSlot } = useCurrentShow()
 
-  const playbackLabel = isBuffering
-    ? 'Buffering…'
-    : hasError
-      ? 'Stream unavailable'
-      : isPlaying
-        ? 'Now on air'
-        : 'Ready to play'
+  // Concise, implementation-free line describing the listener's playback state.
+  // Broadcast context (the LIVE badge and "On Air" programme) is handled
+  // separately, so the station can read as live even while this player is paused.
+  const statusText =
+    status === 'error'
+      ? "Can't connect — press retry"
+      : status === 'connecting'
+        ? 'Connecting…'
+        : status === 'buffering'
+          ? 'Buffering…'
+          : status === 'playing'
+            ? currentShow
+              ? `On air: ${currentShow.name}`
+              : 'On air'
+            : 'Ready to play'
 
-  const ariaLiveStatus = isBuffering
-    ? 'Buffering stream'
-    : hasError
-      ? 'Stream unavailable. Press play to retry.'
-      : isPlaying
-        ? `Playing ${currentShow ? currentShow.name : STATION_CONFIG.name}`
-        : undefined
+  // Main control acts as play / stop-while-loading / pause / retry. It is never
+  // disabled, so a stuck connection can always be stopped and the listener is
+  // never trapped.
+  const mainActionLabel =
+    status === 'error'
+      ? `Retry ${STATION_CONFIG.name}`
+      : status === 'connecting'
+        ? `Stop connecting to ${STATION_CONFIG.name}`
+        : status === 'buffering'
+          ? `Stop ${STATION_CONFIG.name}`
+          : status === 'playing'
+            ? `Pause ${STATION_CONFIG.name}`
+            : `Play ${STATION_CONFIG.name} live`
+
+  // Polite screen-reader announcement; empty while idle so nothing is read on load.
+  const liveRegionMessage =
+    status === 'error'
+      ? `${STATION_CONFIG.name} stream unavailable. Press retry to try again.`
+      : status === 'connecting'
+        ? `Connecting to ${STATION_CONFIG.name}`
+        : status === 'buffering'
+          ? 'Buffering stream'
+          : status === 'playing'
+            ? `Playing ${currentShow ? currentShow.name : STATION_CONFIG.name}`
+            : ''
 
   return (
     <div
@@ -37,17 +63,17 @@ export default function FloatingAudioPlayer() {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 py-3 min-h-[60px]">
 
-          {/* Station identity + live status */}
+          {/* Station identity + live broadcast status (independent of playback) */}
           <div className="flex items-center gap-2.5 flex-shrink-0 min-w-0 flex-1 sm:flex-none">
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm leading-tight text-foreground tracking-tight truncate">
                   {STATION_CONFIG.name}
                 </span>
-                {isPlaying && !hasError && (
+                {currentShow && (
                   <span
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-widest uppercase bg-primary text-primary-foreground flex-shrink-0"
-                    aria-label="Live"
+                    aria-label="Station is broadcasting live"
                   >
                     <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-foreground opacity-75" />
@@ -57,20 +83,27 @@ export default function FloatingAudioPlayer() {
                   </span>
                 )}
               </div>
-              <div className="text-xs text-muted-foreground truncate mt-0.5 leading-tight">
+              <div className="text-xs truncate mt-0.5 leading-tight">
                 {hasError ? (
-                  <span className="text-destructive">Stream unavailable — tap play to retry</span>
-                ) : currentShow ? (
-                  <span className="truncate">{currentShow.name}</span>
+                  <span className="inline-flex items-center gap-1 text-destructive">
+                    <WarningCircle weight="fill" className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                    {statusText}
+                  </span>
+                ) : isLoading ? (
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <SpinnerGap className="h-3 w-3 animate-spin flex-shrink-0" aria-hidden="true" />
+                    {statusText}
+                  </span>
                 ) : (
-                  <span>{playbackLabel}</span>
+                  <span className="text-muted-foreground truncate">{statusText}</span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Programme info (medium+ screens) */}
-          {currentShow && currentSlot && !hasError && (
+          {/* Programme info (medium+ screens) — broadcast context, shown whether or
+              not the listener is currently playing the stream */}
+          {currentShow && currentSlot && (
             <div className="hidden md:flex flex-col min-w-0 flex-1 px-4 border-l border-border/50">
               <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">On Air</span>
               <span className="text-sm font-medium truncate text-foreground">{currentShow.name}</span>
@@ -81,20 +114,22 @@ export default function FloatingAudioPlayer() {
           {/* Spacer on small screens so play button stays centred */}
           <div className="flex-1 sm:hidden" aria-hidden="true" />
 
-          {/* Play / Pause button */}
+          {/* Play / Pause / Loading / Retry button */}
           <div className="flex items-center gap-2 flex-shrink-0">
             <Button
               size="icon"
               onClick={togglePlay}
-              aria-label={isBuffering ? 'Buffering' : isPlaying ? `Pause ${STATION_CONFIG.name}` : `Play ${STATION_CONFIG.name} live`}
-              aria-pressed={isPlaying}
-              disabled={isBuffering}
+              aria-label={mainActionLabel}
+              aria-pressed={isActive}
+              aria-busy={isLoading}
               className="h-11 w-11 rounded-full shadow-md bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
-              {isBuffering ? (
+              {isLoading ? (
                 <SpinnerGap className="h-5 w-5 animate-spin" aria-hidden="true" />
               ) : isPlaying ? (
                 <Pause weight="fill" className="h-5 w-5" aria-hidden="true" />
+              ) : hasError ? (
+                <ArrowClockwise className="h-5 w-5" aria-hidden="true" />
               ) : (
                 <Play weight="fill" className="h-5 w-5" aria-hidden="true" />
               )}
@@ -133,7 +168,7 @@ export default function FloatingAudioPlayer() {
 
       {/* Live status for screen readers — polite so it doesn't interrupt */}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {ariaLiveStatus ?? ''}
+        {liveRegionMessage}
       </span>
     </div>
   )
