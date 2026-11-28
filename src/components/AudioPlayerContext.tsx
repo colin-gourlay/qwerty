@@ -36,8 +36,18 @@ export function AudioPlayerProvider({ children, streamUrl }: AudioPlayerProvider
   const [isMuted, setIsMuted] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
+  // A single, durable HTMLAudioElement backs the whole app. Because
+  // AudioPlayerProvider is mounted above the router (see App.tsx), this element
+  // and the playback state below survive every client-side route change, so
+  // navigating between pages never stops or restarts the live stream. This effect
+  // must depend only on `streamUrl`: reacting to volume or playback changes would
+  // recreate the element and interrupt audio.
   useEffect(() => {
-    const audio = new Audio(streamUrl)
+    const audio = new Audio()
+    // Live radio is on-demand — don't open the stream connection until the
+    // listener presses play, which also keeps playback close to live on resume.
+    audio.preload = 'none'
+    audio.src = streamUrl
     audio.volume = volume
     audioRef.current = audio
 

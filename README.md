@@ -156,6 +156,10 @@ Update the stream URL in `/src/data/config.ts`:
 export const STREAM_URL = 'https://your-stream-url.com/live'
 ```
 
+A single, durable audio element keeps the live stream playing while listeners
+navigate between pages. See [`docs/persistent-player.md`](docs/persistent-player.md)
+for how persistence works and its full-reload / external-navigation limits.
+
 ## 🚢 Deployment
 
 ### GitHub Pages
