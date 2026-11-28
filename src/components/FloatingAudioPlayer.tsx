@@ -1,29 +1,43 @@
-import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle } from '@phosphor-icons/react'
+import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle, Radio } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { useAudioPlayer } from './AudioPlayerContext'
 import { STATION_CONFIG } from '@/data/config'
 import { useCurrentShow } from '@/hooks/use-current-show'
+import SoundWave from './SoundWave'
+
+// Fallback artwork tint used when the current programme has no colour of its own
+// (keeps the left zone branded even during an off-schedule gap).
+const FALLBACK_ARTWORK_COLOR = 'oklch(0.38 0.15 285)'
 
 export default function FloatingAudioPlayer() {
   const { status, isPlaying, isLoading, isActive, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
   const { currentShow, currentSlot } = useCurrentShow()
 
-  // Concise, implementation-free line describing the listener's playback state.
-  // Broadcast context (the LIVE badge and "On Air" programme) is handled
-  // separately, so the station can read as live even while this player is paused.
-  const statusText =
+  // The programme name is the single most important label, shown exactly once in
+  // the left zone. When nothing is scheduled we fall back to the station name so
+  // the bar always has a primary title — but we never show both at once, which is
+  // what previously made "Sundown Radio" and the programme name feel redundant.
+  const primaryTitle = currentShow ? currentShow.name : STATION_CONFIG.name
+
+  // Broadcast window for the current programme, e.g. "18:00–22:00".
+  const broadcastTimes = currentSlot ? `${currentSlot.startTime}–${currentSlot.endTime}` : null
+
+  // Transient playback status that temporarily replaces the secondary line. It
+  // never repeats the programme name — that is already shown above, and the
+  // central control plus the LIVE badge communicate playback and broadcast state.
+  const statusLine =
     status === 'error'
       ? "Can't connect — press retry"
       : status === 'connecting'
         ? 'Connecting…'
         : status === 'buffering'
           ? 'Buffering…'
-          : status === 'playing'
-            ? currentShow
-              ? `On air: ${currentShow.name}`
-              : 'On air'
-            : 'Ready to play'
+          : null
+
+  // Default secondary line when playback is idle or playing: the broadcast times
+  // for the current programme, or the station tagline when off schedule.
+  const secondaryDefault = currentShow ? broadcastTimes : STATION_CONFIG.tagline
 
   // Main control acts as play / stop-while-loading / pause / retry. It is never
   // disabled, so a stuck connection can always be stopped and the listener is
@@ -61,88 +75,98 @@ export default function FloatingAudioPlayer() {
       <div className="h-0.5 bg-gradient-to-r from-primary/60 via-primary to-primary/60" aria-hidden="true" />
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3 py-3 min-h-[60px]">
+        {/* Three balanced zones: the centre column is auto-sized and the side
+            columns share the remaining width equally, so the primary control is
+            always centred regardless of how long the programme name is. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-2.5 sm:py-3">
 
-          {/* Station identity + live broadcast status (independent of playback) */}
-          <div className="flex items-center gap-2.5 flex-shrink-0 min-w-0 flex-1 sm:flex-none">
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm leading-tight text-foreground tracking-tight truncate">
-                  {STATION_CONFIG.name}
+          {/* LEFT — programme artwork, LIVE state, programme name and times */}
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className="relative hidden h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg border border-border/60 shadow-sm sm:block"
+              style={{ backgroundColor: currentShow?.color ?? FALLBACK_ARTWORK_COLOR }}
+              aria-hidden="true"
+            >
+              {currentShow?.image ? (
+                <img src={currentShow.image} alt="" className="h-full w-full object-cover" loading="lazy" />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center text-white">
+                  <Radio weight="fill" className="h-6 w-6" />
                 </span>
+              )}
+            </div>
+
+            <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 items-center gap-2">
                 {currentShow && (
                   <span
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-widest uppercase bg-primary text-primary-foreground flex-shrink-0"
+                    className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary-foreground flex-shrink-0"
                     aria-label="Station is broadcasting live"
                   >
                     <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-foreground opacity-75" />
-                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-primary-foreground" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary-foreground" />
                     </span>
                     LIVE
                   </span>
                 )}
+                <span className="truncate text-sm font-semibold leading-tight tracking-tight text-foreground lg:text-base">
+                  {primaryTitle}
+                </span>
               </div>
-              <div className="text-xs truncate mt-0.5 leading-tight">
+
+              <div className="mt-0.5 text-xs leading-tight">
                 {hasError ? (
                   <span className="inline-flex items-center gap-1 text-destructive">
                     <WarningCircle weight="fill" className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-                    {statusText}
+                    {statusLine}
                   </span>
                 ) : isLoading ? (
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <SpinnerGap className="h-3 w-3 animate-spin flex-shrink-0" aria-hidden="true" />
-                    {statusText}
+                    <SpinnerGap className="h-3 w-3 flex-shrink-0 animate-spin" aria-hidden="true" />
+                    {statusLine}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground truncate">{statusText}</span>
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    {isPlaying && <SoundWave />}
+                    <span className="truncate">{secondaryDefault}</span>
+                  </span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Programme info (medium+ screens) — broadcast context, shown whether or
-              not the listener is currently playing the stream */}
-          {currentShow && currentSlot && (
-            <div className="hidden md:flex flex-col min-w-0 flex-1 px-4 border-l border-border/50">
-              <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">On Air</span>
-              <span className="text-sm font-medium truncate text-foreground">{currentShow.name}</span>
-              <span className="text-xs text-muted-foreground">{currentSlot.startTime}–{currentSlot.endTime}</span>
-            </div>
-          )}
-
-          {/* Spacer on small screens so play button stays centred */}
-          <div className="flex-1 sm:hidden" aria-hidden="true" />
-
-          {/* Play / Pause / Loading / Retry button */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          {/* CENTRE — single, prominent play / pause / loading / retry control */}
+          <div className="justify-self-center">
             <Button
               size="icon"
               onClick={togglePlay}
               aria-label={mainActionLabel}
               aria-pressed={isActive}
               aria-busy={isLoading}
-              className="h-11 w-11 rounded-full shadow-md bg-primary text-primary-foreground hover:bg-primary/90 transition-all flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="h-11 w-11 rounded-full bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:h-12 sm:w-12"
             >
               {isLoading ? (
-                <SpinnerGap className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <SpinnerGap className="h-6 w-6 animate-spin" aria-hidden="true" />
               ) : isPlaying ? (
-                <Pause weight="fill" className="h-5 w-5" aria-hidden="true" />
+                <Pause weight="fill" className="h-6 w-6" aria-hidden="true" />
               ) : hasError ? (
-                <ArrowClockwise className="h-5 w-5" aria-hidden="true" />
+                <ArrowClockwise className="h-6 w-6" aria-hidden="true" />
               ) : (
-                <Play weight="fill" className="h-5 w-5" aria-hidden="true" />
+                <Play weight="fill" className="h-6 w-6" aria-hidden="true" />
               )}
             </Button>
+          </div>
 
-            {/* Mute toggle */}
+          {/* RIGHT — mute and volume (playback behaviour unchanged) */}
+          <div className="flex items-center justify-end gap-2">
             <Button
               size="icon"
               variant="ghost"
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
               aria-pressed={isMuted}
-              className="hidden sm:flex h-9 w-9 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="h-9 w-9 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               {isMuted ? (
                 <SpeakerSlash className="h-4 w-4" aria-hidden="true" />
@@ -151,8 +175,7 @@ export default function FloatingAudioPlayer() {
               )}
             </Button>
 
-            {/* Volume slider */}
-            <div className="hidden md:block w-24" aria-label="Volume control">
+            <div className="hidden w-24 md:block lg:w-28" aria-label="Volume control">
               <Slider
                 value={[isMuted ? 0 : volume * 100]}
                 onValueChange={(value) => setVolume(value[0] / 100)}
