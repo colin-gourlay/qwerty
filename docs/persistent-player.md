@@ -86,6 +86,54 @@ dark — without competing with page hero artwork.
   `prefers-reduced-motion: reduce`; playback state is still conveyed by icons,
   labels and the live region, so nothing essential depends on motion.
 
+## Responsive layout
+
+The player is **phone-first**, not a shrunken desktop toolbar. The two layouts
+live side by side in `FloatingAudioPlayer` and are swapped at the Tailwind `sm`
+breakpoint (640px) with `sm:hidden` / `hidden sm:grid`, so only one is in the
+accessibility tree at a time.
+
+- **Phones (< 640px)** get a dedicated compact bar: small programme artwork, the
+  programme label on its own full-width line (the single highest-priority label,
+  truncated with an ellipsis when long), and a large, always-visible play / pause
+  control on the trailing edge. The LIVE state and broadcast times sit on the
+  secondary line so the title keeps as much width as possible.
+  - Lower-priority details live in an **expandable panel**: the full,
+    non-truncated programme title, its genre, the broadcast window, and the mute
+    + volume controls (volume is low priority on phones, where hardware buttons
+    dominate). The whole label area is the expand toggle (`aria-expanded` /
+    `aria-controls`), giving a generous touch target; the panel is an overlay
+    anchored above the bar, so opening it never pushes or reflows page content.
+  - The panel is collapsed automatically when the layout grows past `sm` (via a
+    `matchMedia` listener), so resizing or rotating back to a narrow width never
+    restores a stale panel.
+- **Tablets / desktop (≥ 640px)** keep the balanced three-zone layout (programme
+  info · centred primary control · mute + volume), unchanged.
+- Primary and secondary touch targets are sized from the `--spacing`-scaled
+  utilities to stay at or above the ~44px minimum (e.g. the mobile play control
+  is `h-12` ≈ 57.6px and the expand target is at least 48px tall).
+
+### Clearing the bar, safe areas and zoom
+
+The fixed bar must never hide page content or the footer, and must hold up under
+text zoom, orientation changes and device safe areas.
+
+- The player publishes its own collapsed height to a `--player-height` CSS custom
+  property (set from a `ResizeObserver` in `FloatingAudioPlayer`), and the app
+  shell reserves exactly that much bottom padding (`pb-[var(--player-height)]` in
+  `src/App.tsx`). Because it is measured, the reserved space tracks text zoom
+  (sizes are `rem`-based via `--spacing`), breakpoint swaps and the safe-area
+  inset automatically — there is no hard-coded magic number. The expandable panel
+  is absolutely positioned, so it is excluded from this measurement and overlays
+  content rather than permanently reserving space.
+- `index.html` sets `viewport-fit=cover`, and the surface reserves
+  `env(safe-area-inset-bottom)` plus horizontal `env(safe-area-inset-*)` gutters
+  (`.sundown-player` / `.sundown-player-inner` in `src/index.css`) so the bar
+  clears the home indicator and landscape notches while its background still
+  fills to the screen edge.
+- The viewport meta intentionally keeps pinch-zoom enabled (no `maximum-scale` /
+  `user-scalable=no`).
+
 ## What is preserved across client-side navigation
 
 When a listener moves between pages (home, schedule, shows, show/presenter
@@ -144,6 +192,13 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    tokens / `.sundown-player` rules in `src/index.css` rather than the page-level
    `card`/`primary` tokens, so its contrast holds on both light and dark pages,
    and keep decorative motion behind `prefers-reduced-motion`.
+6. Keep the bar's reserved space measured, not hard-coded. The page clears the
+   fixed player via `--player-height` (published from the `ResizeObserver` in
+   `FloatingAudioPlayer` and consumed as `pb-[var(--player-height)]` in
+   `src/App.tsx`). If you add chrome to the bar, keep it inside the measured
+   root and keep the expandable panel absolutely positioned so it overlays rather
+   than reserving space. Preserve `viewport-fit=cover` and the
+   `env(safe-area-inset-*)` padding, and do not disable pinch-zoom.
 
 ## Acceptance checklist
 
@@ -158,3 +213,9 @@ To preserve uninterrupted playback across navigation, keep these invariants:
 - [x] Full reload / external navigation limitations are documented and handled
       gracefully — see above; the player returns to a ready, non-autoplaying
       state and retries stream errors on demand.
+- [x] Phones get a first-class compact layout (small artwork, full-width
+      programme label, large play/pause) with lower-priority details in an
+      expandable overlay panel — not a compressed desktop layout.
+- [x] The fixed bar never obscures footer/page content, and stays clear under
+      text zoom, orientation changes and device safe areas — via the measured
+      `--player-height` and `env(safe-area-inset-*)` padding.
