@@ -66,6 +66,26 @@ The player distinguishes the listener's **playback** state from the station's
   status, so it is always synchronised with the `FloatingAudioPlayer` and never
   shows "Now Playing" until audio is actually playing.
 
+## Visual identity
+
+The player is a **self-contained dark Sundown Radio surface** rather than a white
+toolbar, so it reads as a recognisable station component on any page — light or
+dark — without competing with page hero artwork.
+
+- Its palette lives in `--player-*` design tokens in `src/index.css` (mapped into
+  Tailwind as `*-player-surface`, `*-player-accent`, etc.): a deep
+  charcoal/deep-purple surface (brand hue ~285) with a warm sunset accent
+  (hue ~66) for the primary control, the LIVE badge and focus rings. Text, muted
+  text, hover, control and error values are chosen for WCAG AA contrast against
+  the surface.
+- The `.sundown-player` class draws the surface gradient, a subtle warm upper
+  separator and a restrained shadow that lift the bar off page content (replacing
+  the previous thin purple rule), and re-tints the shadcn `Slider` parts for the
+  dark surface via their `data-slot` hooks without editing the ui component.
+- Decorative motion (the LIVE pulse and the "on air" equalizer) is disabled under
+  `prefers-reduced-motion: reduce`; playback state is still conveyed by icons,
+  labels and the live region, so nothing essential depends on motion.
+
 ## What is preserved across client-side navigation
 
 When a listener moves between pages (home, schedule, shows, show/presenter
@@ -120,6 +140,10 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    long-lived event listeners so they never need the effect to re-run.
 4. Use `<Link>` for internal navigation; reserve plain `<a href>` for external
    URLs and `tel:` / `mailto:` links.
+5. Keep the player a self-contained dark surface: style it from the `--player-*`
+   tokens / `.sundown-player` rules in `src/index.css` rather than the page-level
+   `card`/`primary` tokens, so its contrast holds on both light and dark pages,
+   and keep decorative motion behind `prefers-reduced-motion`.
 
 ## Acceptance checklist
 

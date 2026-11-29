@@ -69,11 +69,8 @@ export default function FloatingAudioPlayer() {
     <div
       role="region"
       aria-label={`${STATION_CONFIG.name} player`}
-      className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/60 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/75 shadow-2xl"
+      className="sundown-player fixed bottom-0 left-0 right-0 z-50"
     >
-      {/* Subtle brand accent line */}
-      <div className="h-0.5 bg-gradient-to-r from-primary/60 via-primary to-primary/60" aria-hidden="true" />
-
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         {/* Three balanced zones: the centre column is auto-sized and the side
             columns share the remaining width equally, so the primary control is
@@ -83,7 +80,7 @@ export default function FloatingAudioPlayer() {
           {/* LEFT — programme artwork, LIVE state, programme name and times */}
           <div className="flex min-w-0 items-center gap-3">
             <div
-              className="relative hidden h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg border border-border/60 shadow-sm sm:block"
+              className="relative hidden h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg border border-player-border shadow-sm sm:block"
               style={{ backgroundColor: currentShow?.color ?? FALLBACK_ARTWORK_COLOR }}
               aria-hidden="true"
             >
@@ -100,35 +97,39 @@ export default function FloatingAudioPlayer() {
               <div className="flex min-w-0 items-center gap-2">
                 {currentShow && (
                   <span
-                    className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary-foreground flex-shrink-0"
+                    className="inline-flex items-center gap-1 rounded bg-player-accent px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-player-accent-foreground flex-shrink-0"
                     aria-label="Station is broadcasting live"
                   >
                     <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-foreground opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary-foreground" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-player-accent-foreground opacity-75" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-player-accent-foreground" />
                     </span>
                     LIVE
                   </span>
                 )}
-                <span className="truncate text-sm font-semibold leading-tight tracking-tight text-foreground lg:text-base">
+                <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground lg:text-base">
                   {primaryTitle}
                 </span>
               </div>
 
               <div className="mt-0.5 text-xs leading-tight">
                 {hasError ? (
-                  <span className="inline-flex items-center gap-1 text-destructive">
+                  <span className="inline-flex items-center gap-1 text-player-destructive">
                     <WarningCircle weight="fill" className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
                     {statusLine}
                   </span>
                 ) : isLoading ? (
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5 text-player-muted-foreground">
                     <SpinnerGap className="h-3 w-3 flex-shrink-0 animate-spin" aria-hidden="true" />
                     {statusLine}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    {isPlaying && <SoundWave />}
+                  <span className="inline-flex items-center gap-1.5 text-player-muted-foreground">
+                    {isPlaying && (
+                      <span className="text-player-accent">
+                        <SoundWave />
+                      </span>
+                    )}
                     <span className="truncate">{secondaryDefault}</span>
                   </span>
                 )}
@@ -144,7 +145,7 @@ export default function FloatingAudioPlayer() {
               aria-label={mainActionLabel}
               aria-pressed={isActive}
               aria-busy={isLoading}
-              className="h-11 w-11 rounded-full bg-primary text-primary-foreground shadow-lg transition-all hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:h-12 sm:w-12"
+              className="h-11 w-11 rounded-full bg-player-accent text-player-accent-foreground shadow-lg transition-colors hover:bg-player-accent-hover focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface sm:h-12 sm:w-12"
             >
               {isLoading ? (
                 <SpinnerGap className="h-6 w-6 animate-spin" aria-hidden="true" />
@@ -166,7 +167,7 @@ export default function FloatingAudioPlayer() {
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
               aria-pressed={isMuted}
-              className="h-9 w-9 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="h-9 w-9 text-player-muted-foreground hover:bg-player-border hover:text-player-foreground focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
             >
               {isMuted ? (
                 <SpeakerSlash className="h-4 w-4" aria-hidden="true" />

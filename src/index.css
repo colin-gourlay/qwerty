@@ -128,6 +128,21 @@
   --font-mono: IBM Plex Mono;
   --font-serif: Merriweather;
   --spacing: 0.3rem;
+
+  /* Persistent player — a self-contained dark Sundown Radio identity that holds
+     up on both light and dark pages. A deep charcoal / deep-purple surface
+     (brand hue ~285) with a warm sunset accent (hue ~66) for the primary
+     control, LIVE state and focus treatments. Foreground/muted/accent/error
+     values are chosen for WCAG AA contrast against the surface. */
+  --player-surface: oklch(0.205 0.03 286);
+  --player-surface-raised: oklch(0.245 0.038 288);
+  --player-foreground: oklch(0.965 0.012 85);
+  --player-muted-foreground: oklch(0.78 0.03 280);
+  --player-accent: oklch(0.8 0.148 66);
+  --player-accent-hover: oklch(0.86 0.135 72);
+  --player-accent-foreground: oklch(0.2 0.03 286);
+  --player-border: oklch(1 0 0 / 0.1);
+  --player-destructive: oklch(0.74 0.16 25);
 }
 
 .dark {
@@ -173,12 +188,69 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-player-surface: var(--player-surface);
+  --color-player-surface-raised: var(--player-surface-raised);
+  --color-player-foreground: var(--player-foreground);
+  --color-player-muted-foreground: var(--player-muted-foreground);
+  --color-player-accent: var(--player-accent);
+  --color-player-accent-hover: var(--player-accent-hover);
+  --color-player-accent-foreground: var(--player-accent-foreground);
+  --color-player-border: var(--player-border);
+  --color-player-destructive: var(--player-destructive);
+
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) * 1.5);
   --radius-xl: calc(var(--radius) * 2);
   --radius-2xl: calc(var(--radius) * 3);
   --radius-full: 9999px;
+}
+
+/* Persistent player surface — a restrained dark Sundown Radio treatment.
+   A gentle vertical gradient on the deep charcoal/deep-purple surface, a soft
+   warm sunset hairline and a restrained upward shadow replace the previous thin
+   purple rule, so the player is separated from page content and reads as a
+   recognisable station component on any page without dominating it. */
+.sundown-player {
+  background: linear-gradient(
+    180deg,
+    var(--player-surface-raised) 0%,
+    var(--player-surface) 100%
+  );
+  color: var(--player-foreground);
+  border-top: 1px solid oklch(1 0 0 / 0.08);
+  box-shadow:
+    0 -1px 0 0 oklch(0.8 0.148 66 / 0.22),
+    0 -16px 36px -24px oklch(0 0 0 / 0.7);
+}
+
+/* The shadcn Slider is styled for light surfaces; re-tint its parts for the
+   dark player via stable data-slot hooks (the ui component stays untouched). */
+.sundown-player [data-slot='slider-track'] {
+  background-color: oklch(1 0 0 / 0.18);
+}
+
+.sundown-player [data-slot='slider-range'] {
+  background-color: var(--player-accent);
+}
+
+.sundown-player [data-slot='slider-thumb'] {
+  background-color: var(--player-foreground);
+  border-color: var(--player-accent);
+}
+
+/* Reduced motion: drop the decorative LIVE pulse and equalizer loops and settle
+   transitions. Playback state is still conveyed by icons, labels and the live
+   region, so nothing essential depends on motion. */
+@media (prefers-reduced-motion: reduce) {
+  .sundown-player .animate-ping,
+  .sundown-player [class*='animate-sound-wave'] {
+    animation: none;
+  }
+
+  .sundown-player * {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .live-pulse {
