@@ -287,6 +287,32 @@
   }
 }
 
+/* Forced colours / Windows High Contrast: the player's keyboard focus treatment
+   is Tailwind's box-shadow `ring`, which forced-colors mode drops, and the
+   underlying shadcn controls resolve `focus-visible:outline-none` to
+   `outline-style: none`. Without a fallback the play/pause, mute, expand/collapse,
+   retry and in-panel links would have no visible focus indicator in that mode.
+   Restore a system-coloured outline on focus so every player control stays
+   keyboard-visible. These rules are intentionally un-layered so they win over the
+   Tailwind utilities regardless of source order, and the offset mirrors the
+   default ring. The badge, primary control and status text still convey state via
+   text and icons once their accent colours are overridden, so only focus needs a
+   forced-colors fallback. */
+@media (forced-colors: active) {
+  .sundown-player :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  /* The expanded full player is a modal dialog whose dimmed overlay flattens to
+     the system background in forced colours, so the centred panel would blend
+     into the page behind it. Give it a system-coloured border so its bounds stay
+     clear; focus trapping, Escape and the close control are unaffected. */
+  .sundown-player[data-slot='drawer-content'] {
+    border: 1px solid CanvasText;
+  }
+}
+
 .live-pulse {
   animation: pulse-live 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
