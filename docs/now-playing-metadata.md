@@ -107,8 +107,14 @@ can be any of:
   (e.g. “News & Talk”) and not music, track metadata is suppressed
   (`isSpeechProgramme`), because the feed usually holds a stale song during
   speech. Mixed genres such as “Music & Talk” still show tracks.
+- **Recent history.** `useNowPlaying` also exposes a bounded, grounded `history`
+  (`NOW_PLAYING_HISTORY_MAX`, most-recent-first) built only from tracks actually
+  observed as the current, trusted song. It powers the expanded full player’s
+  “Recently played” list, is descriptive only (no seek/skip/replay), is also
+  suppressed during talk segments, and is empty — so the section hides — whenever
+  no feed is configured.
 - **Long / punctuated / rapidly-changing text.** Visible track lines truncate
   with an ellipsis inside `min-w-0` flex columns so they never overlap the
-  controls; the mobile details panel shows the full, wrapped text. The polite
+  controls; the expanded full player shows the full, wrapped text. The polite
   screen-reader announcement is **debounced and change-gated**, so rapid or
   flapping updates do not produce disruptive announcements.

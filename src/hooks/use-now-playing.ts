@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { STATION_CONFIG } from '@/data/config'
 import {
+  NOW_PLAYING_HISTORY_MAX,
   NOW_PLAYING_POLL_MS,
   NOW_PLAYING_STALE_MS,
   isSameTrack,
@@ -22,6 +23,10 @@ const NOW_PLAYING_URL = ENV_URL || STATION_CONFIG.nowPlaying?.url || ''
 
 export interface NowPlayingState {
   track: NowPlayingTrack | null
+  // Previously observed tracks, most-recent-first, for the expanded player's
+  // "recently played" list. Only grounded tracks that were actually seen as the
+  // current, trusted song are kept; empty when no feed is configured.
+  history: NowPlayingTrack[]
 }
 
 // Poll the configured now-playing feed and expose the current, trusted track.
@@ -34,7 +39,11 @@ export interface NowPlayingState {
 // stale.
 export function useNowPlaying(): NowPlayingState {
   const [track, setTrack] = useState<NowPlayingTrack | null>(null)
+  const [history, setHistory] = useState<NowPlayingTrack[]>([])
   const lastGoodRef = useRef(0)
+  // Mirror of the current track so a transition can move the outgoing song into
+  // history without reading React state inside the async poll.
+  const currentTrackRef = useRef<NowPlayingTrack | null>(null)
 
   useEffect(() => {
     if (!NOW_PLAYING_URL) return
@@ -42,9 +51,27 @@ export function useNowPlaying(): NowPlayingState {
     let cancelled = false
     let controller: AbortController | null = null
 
+    // Make `next` the current track. When it genuinely replaces a different
+    // song, the outgoing song is prepended to the bounded, de-duplicated history
+    // (most-recent-first). Identity is preserved when the song is unchanged — no
+    // state is set — so consumers never re-render or re-announce on every poll.
+    const commitTrack = (next: NowPlayingTrack | null) => {
+      const previous = currentTrackRef.current
+      if (isSameTrack(previous, next)) return
+      if (previous && next) {
+        setHistory((prev) =>
+          prev.length > 0 && isSameTrack(prev[0], previous)
+            ? prev
+            : [previous, ...prev].slice(0, NOW_PLAYING_HISTORY_MAX),
+        )
+      }
+      currentTrackRef.current = next
+      setTrack(next)
+    }
+
     const dropIfStale = () => {
       if (lastGoodRef.current && Date.now() - lastGoodRef.current > NOW_PLAYING_STALE_MS) {
-        setTrack((current) => (current === null ? current : null))
+        commitTrack(null)
       }
     }
 
@@ -73,9 +100,7 @@ export function useNowPlaying(): NowPlayingState {
         if (cancelled) return
         if (isTrustworthyTrack(parsed, { stationName: STATION_CONFIG.name })) {
           lastGoodRef.current = Date.now()
-          // Keep the previous object identity when the value is unchanged so
-          // consumers do not re-announce or re-render on every poll.
-          setTrack((current) => (isSameTrack(current, parsed) ? current : parsed))
+          commitTrack(parsed)
         } else {
           dropIfStale()
         }
@@ -101,5 +126,5 @@ export function useNowPlaying(): NowPlayingState {
     }
   }, [])
 
-  return { track }
+  return { track, history }
 }

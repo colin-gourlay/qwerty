@@ -15,6 +15,12 @@ export const NOW_PLAYING_POLL_MS = 20_000
 // wrong "current" song indefinitely.
 export const NOW_PLAYING_STALE_MS = 90_000
 
+// How many previously-played tracks the expanded player keeps as a "recently
+// played" list. Deliberately small and bounded: only grounded tracks actually
+// observed as the current, trusted song during this session are retained, and
+// the list is purely descriptive — it never implies seeking, skipping or replay.
+export const NOW_PLAYING_HISTORY_MAX = 5
+
 // Titles/artists that are not a real song: idents, adverts and stream
 // placeholders. Matched (case-insensitively) against the cleaned text so
 // generic metadata falls back instead of being shown as a track.
