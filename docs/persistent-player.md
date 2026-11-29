@@ -86,6 +86,36 @@ dark — without competing with page hero artwork.
   `prefers-reduced-motion: reduce`; playback state is still conveyed by icons,
   labels and the live region, so nothing essential depends on motion.
 
+### Programme artwork
+
+The player shows the **on-air programme's own artwork** so a live programme (for
+example Sundown Sessions) has its own identity instead of a generic station
+image. The artwork is a small, decorative companion to the programme name — not
+a separate piece of information — so it stays out of the accessibility tree.
+
+- The current programme comes from `useCurrentShow`, which reads the authoritative
+  schedule via `getCurrentShow()` (`src/lib/schedule-utils.ts`). As the on-air
+  programme changes on the hook's own timer, the artwork updates in place — no
+  page reload, and never touching the audio element.
+- `PlayerArtwork` reserves a **fixed square footprint** (`aspect-square`, sized by
+  the caller) and renders the image with `object-cover`, so unusually wide or tall
+  artwork is cropped to the square without distortion and **without shifting the
+  surrounding layout** when the source changes. The programme name sits beside it
+  and truncates when long, so the tile never has to grow.
+- A programme's configured `image` can be a remote URL or a root-relative public
+  path (e.g. `/images/shows/…`). `resolveAssetUrl` (`src/lib/asset-url.ts`)
+  prefixes root-relative paths with the deployed base URL (Vite `base`, e.g.
+  `/qwerty/`) so configured artwork loads under a sub-path; remote URLs and data
+  URIs pass through untouched.
+- The **canonical Sundown Radio logo** (`src/assets/images/sundown-radio-logo.png`,
+  bundled so its URL is always base-correct) is the dependable fallback. It is
+  shown whenever a programme has no artwork, when there is no current programme,
+  or when the programme image fails to load (`onError`). The player remembers the
+  source that failed, so a later programme's artwork (a different source) shows
+  immediately — one broken image can never suppress it, and a programme returning
+  later gets a fresh attempt. The image is lazy-loaded and async-decoded and the
+  fallback is only fetched when actually needed.
+
 ## Responsive layout
 
 The player is **phone-first**, not a shrunken desktop toolbar. The two layouts
@@ -199,6 +229,14 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    root and keep the expandable panel absolutely positioned so it overlays rather
    than reserving space. Preserve `viewport-fit=cover` and the
    `env(safe-area-inset-*)` padding, and do not disable pinch-zoom.
+7. Keep programme artwork decorative, square and fault-tolerant. Derive the
+   current programme from `useCurrentShow` / `getCurrentShow()` rather than new
+   time maths in the player; keep the `PlayerArtwork` tile a fixed
+   `aspect-square` footprint with `object-cover` so artwork changes never shift
+   layout; resolve configured image paths through `resolveAssetUrl` so public
+   artwork loads under the deployed base; and always fall back to the bundled
+   canonical Sundown Radio logo on a missing programme or image `onError`. The
+   tile stays `aria-hidden` because the programme name already names it.
 
 ## Acceptance checklist
 
@@ -219,3 +257,7 @@ To preserve uninterrupted playback across navigation, keep these invariants:
 - [x] The fixed bar never obscures footer/page content, and stays clear under
       text zoom, orientation changes and device safe areas — via the measured
       `--player-height` and `env(safe-area-inset-*)` padding.
+- [x] The on-air programme's own artwork is shown and updates in place as the
+      schedule changes, with the canonical Sundown Radio logo as a dependable
+      fallback for missing or broken images — a fixed square, decorative tile
+      that never shifts layout or interrupts playback.
