@@ -140,9 +140,14 @@ feed-shape support and the enabling steps.
   moves to the secondary context line, so the two never repeat the same heading.
   Otherwise the player falls back to the programme name and a neutral **Live
   radio** indicator — never a fabricated track. Long track/artist names truncate
-  with an ellipsis inside `min-w-0` columns (full text in the mobile details
-  panel), and the polite screen-reader announcement is debounced and change-gated
+  with an ellipsis inside `min-w-0` columns (shown in full in the expanded full
+  player), and the polite screen-reader announcement is debounced and change-gated
   so rapid feed updates are not read out disruptively.
+- A bounded, grounded **recent-track history** is kept for the expanded full
+  player's "Recently played" list: only tracks actually observed as the current,
+  trusted song during the session are retained (`NOW_PLAYING_HISTORY_MAX`),
+  most-recent-first. It is descriptive only — no seeking, skipping or replay — and
+  is empty (so the section hides) whenever no feed is configured.
 - No album artwork is shown for tracks: these feeds do not reliably provide cover
   art and it carries licensing constraints, so the programme/station artwork
   above is reused unchanged.
@@ -159,17 +164,13 @@ accessibility tree at a time.
   truncated with an ellipsis when long), and a large, always-visible play / pause
   control on the trailing edge. The LIVE state and broadcast times sit on the
   secondary line so the title keeps as much width as possible.
-  - Lower-priority details live in an **expandable panel**: the full,
-    non-truncated programme title, its genre, the broadcast window, and the mute
-    + volume controls (volume is low priority on phones, where hardware buttons
-    dominate). The whole label area is the expand toggle (`aria-expanded` /
-    `aria-controls`), giving a generous touch target; the panel is an overlay
-    anchored above the bar, so opening it never pushes or reflows page content.
-  - The panel is collapsed automatically when the layout grows past `sm` (via a
-    `matchMedia` listener), so resizing or rotating back to a narrow width never
-    restores a stale panel.
+  - The artwork + label area is a single large **expand target** that opens the
+    [expanded full player](#expanded-full-player); volume is intentionally left
+    off the phone bar (hardware buttons dominate) and lives in that panel instead.
 - **Tablets / desktop (≥ 640px)** keep the balanced three-zone layout (programme
-  info · centred primary control · mute + volume), unchanged.
+  info · centred primary control · mute + volume). The programme-info zone is also
+  an **expand target** that opens the same expanded full player, so artwork/title
+  open it on every width.
 - Primary and secondary touch targets are sized from the `--spacing`-scaled
   utilities to stay at or above the ~44px minimum (e.g. the mobile play control
   is `h-12` ≈ 57.6px and the expand target is at least 48px tall).
@@ -194,6 +195,41 @@ text zoom, orientation changes and device safe areas.
   fills to the screen edge.
 - The viewport meta intentionally keeps pinch-zoom enabled (no `maximum-scale` /
   `user-scalable=no`).
+
+## Expanded full player
+
+The compact bar is a **gateway** to a richer on-air view. Selecting the programme
+artwork/title (or the paired caret affordance) on either layout opens an
+**expanded full player** — a larger panel with deeper context — without making
+the default bar any taller or more cluttered.
+
+- It is a shadcn **Drawer** (`src/components/ui/drawer.tsx`, built on vaul/Radix
+  Dialog) rendered in a **portal**, so it sits outside the measured player root
+  and never affects `--player-height`. It reuses the `.sundown-player` surface and
+  `--player-*` tokens (including the re-tinted slider), so the expanded view is
+  visibly the same station component, not a white dialog.
+- The same panel serves **every width**: the phone bar's artwork/label button and
+  the desktop programme-info button are both `DrawerTrigger`s for one controlled
+  `Drawer`. There is no separate mobile-only markup and no `matchMedia` collapse
+  effect.
+- Being a modal dialog, it **traps focus**, closes on **Escape**, the overlay, or
+  the explicit close control, and **returns focus** to the trigger that opened it.
+  The triggers expose `aria-haspopup="dialog"`/`aria-expanded` (via
+  `DrawerTrigger`) and an sr-only "Open full player" label, so the behaviour is
+  predictable for assistive tech.
+- Its playback and volume controls read the **same** `useAudioPlayer()` context as
+  the compact bar, so opening/closing the panel never touches the single audio
+  element — playback continues without a restart and both surfaces stay in sync.
+  No second `<audio>`/player instance is introduced, and no on-demand controls
+  (progress, seek, skip, autoplay) are added.
+- The content is **grounded**: every block renders only when its data exists, so
+  the panel degrades gracefully. It shows the large programme artwork, the LIVE
+  state, the full (non-truncated) current track or programme title, genre, the
+  on-air window, the programme description and regular schedule, presenter(s) as
+  links to their profiles, a bounded "Recently played" list (only when a feed has
+  produced grounded history), and a link to the full programme page. Presenter and
+  programme links close the panel on navigation while the stream keeps playing
+  (the provider is above the router).
 
 ## What is preserved across client-side navigation
 
@@ -257,8 +293,9 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    fixed player via `--player-height` (published from the `ResizeObserver` in
    `FloatingAudioPlayer` and consumed as `pb-[var(--player-height)]` in
    `src/App.tsx`). If you add chrome to the bar, keep it inside the measured
-   root and keep the expandable panel absolutely positioned so it overlays rather
-   than reserving space. Preserve `viewport-fit=cover` and the
+   root. Keep the expanded full player a **portal** `Drawer` (outside the measured
+   root) so it overlays rather than reserving space — never an in-flow panel that
+   inflates the bar height. Preserve `viewport-fit=cover` and the
    `env(safe-area-inset-*)` padding, and do not disable pinch-zoom.
 7. Keep programme artwork decorative, square and fault-tolerant. Derive the
    current programme from `useCurrentShow` / `getCurrentShow()` rather than new
@@ -272,9 +309,16 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    `useNowPlaying`, which owns its own timer/`AbortController` and never touches
    the audio element, so a metadata outage can never affect playback; keep it
    inert unless a feed URL is configured. Keep parsing/trust rules pure in
-   `src/lib/now-playing.ts`. Never add track progress, elapsed time, seek, skip,
-   or album artwork, and keep the fallback to programme context + a neutral
-   "Live radio" indicator. See [`now-playing-metadata.md`](./now-playing-metadata.md).
+   `src/lib/now-playing.ts`. The optional "Recently played" history is grounded,
+   bounded (`NOW_PLAYING_HISTORY_MAX`) and observed-only. Never add track
+   progress, elapsed time, seek, skip, or album artwork, and keep the fallback to
+   programme context + a neutral "Live radio" indicator. See
+   [`now-playing-metadata.md`](./now-playing-metadata.md).
+9. Keep the expanded full player a reader of shared state, not a second player.
+   Open it from `DrawerTrigger`s on the artwork/label, drive its playback/volume
+   through `useAudioPlayer()`, and keep it grounded (render each block only when
+   its data exists). Do not add autoplay, seeking, or skip controls, and keep it
+   styled from the `.sundown-player` surface so the expanded view matches the bar.
 
 ## Acceptance checklist
 
@@ -290,8 +334,17 @@ To preserve uninterrupted playback across navigation, keep these invariants:
       gracefully — see above; the player returns to a ready, non-autoplaying
       state and retries stream errors on demand.
 - [x] Phones get a first-class compact layout (small artwork, full-width
-      programme label, large play/pause) with lower-priority details in an
-      expandable overlay panel — not a compressed desktop layout.
+      programme label, large play/pause) with lower-priority details in the
+      expanded full player — not a compressed desktop layout.
+- [x] The compact bar is a gateway to an **expanded full player** opened from the
+      artwork/title (or caret) on both mobile and desktop via mouse, keyboard and
+      touch. It is a portal `Drawer` that traps focus, closes on Escape / overlay /
+      close control and returns focus to the trigger; its playback and volume read
+      the shared `useAudioPlayer()` context, so toggling never restarts the stream
+      or creates a second audio element. The expanded view shows only grounded,
+      available programme/track information (artwork, LIVE, current/recent tracks,
+      description, schedule, presenters, programme link) and degrades gracefully
+      when data is missing. No autoplay, seeking or skip controls are added.
 - [x] The fixed bar never obscures footer/page content, and stays clear under
       text zoom, orientation changes and device safe areas — via the measured
       `--player-height` and `env(safe-area-inset-*)` padding.

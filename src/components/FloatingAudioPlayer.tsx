@@ -1,27 +1,44 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle, CaretUp, CaretDown, Clock } from '@phosphor-icons/react'
+import { Link } from 'react-router-dom'
+import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle, CaretUp, Clock, X, Microphone, MusicNotes, ArrowRight } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
 import { cn } from '@/lib/utils'
 import { resolveAssetUrl } from '@/lib/asset-url'
 import type { Show, NowPlayingTrack } from '@/types'
-import { useAudioPlayer } from './AudioPlayerContext'
+import { useAudioPlayer, type PlaybackStatus } from './AudioPlayerContext'
 import { STATION_CONFIG } from '@/data/config'
 import { useCurrentShow } from '@/hooks/use-current-show'
 import { useNowPlaying } from '@/hooks/use-now-playing'
+import { getPresentersByIds } from '@/data/presenters'
 import { formatNowPlayingAnnouncement, formatNowPlayingLine, isSameTrack, isSpeechProgramme } from '@/lib/now-playing'
 import stationArtwork from '@/assets/images/sundown-radio-logo.png'
 import SoundWave from './SoundWave'
-
-// Below this width the player uses its dedicated phone-first compact layout; at
-// and above it the balanced desktop three-zone layout takes over. Matches the
-// Tailwind `sm` breakpoint used for the layout swap in the markup.
-const DESKTOP_BREAKPOINT = '(min-width: 640px)'
 
 // Settle delay before a changed track is announced to screen readers. Rapid or
 // flapping feed updates within this window are coalesced so the polite live
 // region is never read out disruptively; the visible line still updates at once.
 const NOW_PLAYING_ANNOUNCE_DELAY_MS = 3500
+
+// Accessible label for the main control, shared by the compact bar and the
+// expanded panel so both describe the same real playback state. The control is
+// never disabled: while connecting or buffering it reads as a stop action so a
+// stuck connection can always be cancelled.
+function getMainActionLabel(status: PlaybackStatus): string {
+  switch (status) {
+    case 'error':
+      return `Retry ${STATION_CONFIG.name}`
+    case 'connecting':
+      return `Stop connecting to ${STATION_CONFIG.name}`
+    case 'buffering':
+      return `Stop ${STATION_CONFIG.name}`
+    case 'playing':
+      return `Pause ${STATION_CONFIG.name}`
+    default:
+      return `Play ${STATION_CONFIG.name} live`
+  }
+}
 
 // Programme artwork tile, shared by the compact bar, the desktop layout and the
 // expanded details panel. It reserves a fixed square footprint so swapping
@@ -237,16 +254,207 @@ function VolumeControl({
   )
 }
 
+// The expanded "full player" surface shown inside the Drawer. It turns the
+// compact bar into a gateway to a richer on-air experience — larger artwork, the
+// full programme title, description, presenters, broadcast window, the current
+// track and a bounded "recently played" list — while reusing the shared playback
+// and volume controls so opening it never creates a second audio element or
+// restarts the stream. Every block is grounded: it renders only when the backing
+// data exists, so the panel degrades gracefully when a programme, presenter
+// details or track metadata are unavailable.
+function ExpandedPlayerPanel({
+  show,
+  broadcastTimes,
+  primaryTitle,
+  nowPlayingLine,
+  programmeTitle,
+  isLiveContext,
+  recentTracks,
+  onNavigate,
+}: {
+  show: Show | null
+  broadcastTimes: string | null
+  primaryTitle: string
+  nowPlayingLine: string | null
+  programmeTitle: string
+  isLiveContext: boolean
+  recentTracks: NowPlayingTrack[]
+  onNavigate: () => void
+}) {
+  // Read the shared playback state so the expanded controls drive the exact same
+  // audio element as the compact bar — no duplicate player, always in sync.
+  const { status, isPlaying, isLoading, isActive, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
+  const presenters = show ? getPresentersByIds(show.presenters) : []
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 pb-6 pt-1">
+        <div className="flex items-center justify-between gap-3">
+          <DrawerDescription className="text-xs uppercase tracking-wide text-player-muted-foreground">
+            Full player · {STATION_CONFIG.name}
+          </DrawerDescription>
+          <DrawerClose asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Close full player"
+              className="flex-shrink-0 text-player-muted-foreground hover:bg-player-border hover:text-player-foreground focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          </DrawerClose>
+        </div>
+
+        {/* Hero — large artwork + the full, non-truncated primary line, which
+            doubles as the dialog's accessible heading (DrawerTitle). */}
+        <div className="flex items-start gap-4">
+          <PlayerArtwork show={show} className="h-24 w-24 sm:h-28 sm:w-28" />
+          <div className="min-w-0 flex-1">
+            {isLiveContext && (
+              <div className="mb-1.5">
+                <LiveBadge />
+              </div>
+            )}
+            <DrawerTitle className="text-lg font-semibold leading-snug tracking-tight text-player-foreground">
+              {primaryTitle}
+            </DrawerTitle>
+            {/* With a track on the primary line, name the programme providing it
+                as context so the two never duplicate the same heading. */}
+            {nowPlayingLine && (
+              <p className="mt-1 text-sm text-player-muted-foreground">
+                {show ? programmeTitle : 'Live radio'}
+              </p>
+            )}
+            {show?.genre && (
+              <p className="mt-1 text-xs uppercase tracking-wide text-player-muted-foreground">{show.genre}</p>
+            )}
+          </div>
+        </div>
+
+        {/* On-air window, or the station tagline when nothing is scheduled */}
+        <div className="flex items-center gap-2 text-sm text-player-muted-foreground">
+          <Clock className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <span>{broadcastTimes ? `On air ${broadcastTimes}` : STATION_CONFIG.tagline}</span>
+        </div>
+
+        {/* Shared playback + volume — same context, so no restart on toggle */}
+        <div className="flex items-center gap-4 border-y border-player-border py-4">
+          <MainControl
+            onClick={togglePlay}
+            label={getMainActionLabel(status)}
+            isActive={isActive}
+            isLoading={isLoading}
+            isPlaying={isPlaying}
+            hasError={hasError}
+            className="h-14 w-14"
+          />
+          <VolumeControl
+            volume={volume}
+            isMuted={isMuted}
+            setVolume={setVolume}
+            toggleMute={toggleMute}
+            className="flex-1"
+            muteClassName="h-10 w-10"
+            sliderWrapClassName="flex-1"
+            showPercentage
+          />
+        </div>
+
+        {/* Programme description */}
+        {show?.description && (
+          <p className="text-sm leading-relaxed text-player-muted-foreground">{show.description}</p>
+        )}
+
+        {/* Regular schedule, when the programme publishes one */}
+        {show?.schedule && (
+          <p className="text-xs text-player-muted-foreground">
+            <span className="font-semibold text-player-foreground">Schedule: </span>
+            {show.schedule}
+          </p>
+        )}
+
+        {/* Presenters — only when the programme actually names any */}
+        {presenters.length > 0 && (
+          <section>
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-player-muted-foreground">
+              <Microphone className="h-4 w-4" aria-hidden="true" />
+              {presenters.length === 1 ? 'Presenter' : 'Presenters'}
+            </h3>
+            <ul className="flex flex-col gap-1">
+              {presenters.map((presenter) => (
+                <li key={presenter.id}>
+                  <Link
+                    to={`/presenters/${presenter.id}`}
+                    onClick={onNavigate}
+                    className="flex items-center gap-3 rounded-lg p-2 hover:bg-player-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
+                  >
+                    <img
+                      src={resolveAssetUrl(presenter.image)}
+                      alt=""
+                      className="h-10 w-10 flex-shrink-0 rounded-full border border-player-border object-cover"
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-player-foreground">{presenter.name}</span>
+                      {presenter.role && (
+                        <span className="block truncate text-xs text-player-muted-foreground">{presenter.role}</span>
+                      )}
+                    </span>
+                    <ArrowRight className="h-4 w-4 flex-shrink-0 text-player-muted-foreground" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Recently played — grounded, observed tracks only; empty by default */}
+        {recentTracks.length > 0 && (
+          <section>
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-player-muted-foreground">
+              <MusicNotes className="h-4 w-4" aria-hidden="true" />
+              Recently played
+            </h3>
+            <ul className="flex flex-col gap-1.5">
+              {recentTracks.map((item, index) => (
+                <li key={`${item.artist ?? ''}-${item.title}-${index}`} className="truncate text-sm text-player-muted-foreground">
+                  {formatNowPlayingLine(item)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Link to the full programme page */}
+        {show && (
+          <Link
+            to={`/shows/${show.id}`}
+            onClick={onNavigate}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-player-border px-4 py-2.5 text-sm font-medium text-player-foreground hover:bg-player-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
+          >
+            View programme details
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function FloatingAudioPlayer() {
   const { status, isPlaying, isLoading, isActive, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
   const { currentShow, currentSlot } = useCurrentShow()
   // Live track metadata, polled independently of the audio stream (see
   // useNowPlaying / docs/now-playing-metadata.md). Inert unless a trustworthy
-  // feed is configured, in which case `track` is the current, trusted song.
-  const { track } = useNowPlaying()
-  // On phones the lower-priority details (broadcast times, extra metadata and
-  // volume) live in an expandable panel so the compact bar can prioritise the
-  // programme label and a large play/pause target.
+  // feed is configured, in which case `track` is the current, trusted song and
+  // `history` is the bounded list of recently observed tracks.
+  const { track, history } = useNowPlaying()
+  // Opening the expanded "full player" Drawer reveals richer, lower-priority
+  // context (description, presenters, schedule, recent tracks) on every width.
+  // It shares the same playback context, so expanding/collapsing never touches
+  // the audio element or the compact bar's playback.
   const [isExpanded, setIsExpanded] = useState(false)
   // Debounced copy of the track used only for the screen-reader announcement, so
   // rapid feed changes do not produce disruptive readouts (the visible line
@@ -257,8 +465,8 @@ export default function FloatingAudioPlayer() {
   // Publish the collapsed bar height as --player-height so page content reserves
   // exactly enough space to clear the fixed bar — and keeps clearing it across
   // text zoom, orientation changes, breakpoint swaps and the bottom safe-area
-  // inset. The details panel is absolutely positioned, so it is excluded from
-  // this measurement and overlays content instead of permanently reserving space.
+  // inset. The expanded panel is a portal Drawer, so it is outside this root and
+  // never contributes to the measured height.
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -273,24 +481,18 @@ export default function FloatingAudioPlayer() {
     return () => observer.disconnect()
   }, [])
 
-  // Collapse the mobile panel once the layout reaches the desktop breakpoint, so
-  // rotating or resizing back to a narrow width never restores a stale panel.
-  useEffect(() => {
-    const query = window.matchMedia(DESKTOP_BREAKPOINT)
-    const collapseOnDesktop = () => {
-      if (query.matches) setIsExpanded(false)
-    }
-
-    collapseOnDesktop()
-    query.addEventListener('change', collapseOnDesktop)
-    return () => query.removeEventListener('change', collapseOnDesktop)
-  }, [])
-
   // A clearly speech-led programme (e.g. "News & Talk") usually leaves a stale
   // song in the feed, so suppress track details during talk and show programme
   // context instead. The trust/freshness filtering already lives in the hook.
   const nowPlayingTrack = track && !isSpeechProgramme(currentShow?.genre) ? track : null
   const nowPlayingLine = nowPlayingTrack ? formatNowPlayingLine(nowPlayingTrack) : null
+
+  // Recently played list for the expanded panel: the hook's grounded history
+  // minus the track currently shown, and suppressed entirely during speech-led
+  // programmes. Empty when no feed is configured, so the section simply hides.
+  const recentTracks = isSpeechProgramme(currentShow?.genre)
+    ? []
+    : history.filter((item) => !isSameTrack(item, nowPlayingTrack))
 
   // Debounce + change-gate the screen-reader announcement so rapid or flapping
   // updates are not read out disruptively; the visible line is never debounced.
@@ -338,16 +540,7 @@ export default function FloatingAudioPlayer() {
 
   // Main control acts as play / stop-while-loading / pause / retry. It is never
   // disabled, so a stuck connection can always be stopped.
-  const mainActionLabel =
-    status === 'error'
-      ? `Retry ${STATION_CONFIG.name}`
-      : status === 'connecting'
-        ? `Stop connecting to ${STATION_CONFIG.name}`
-        : status === 'buffering'
-          ? `Stop ${STATION_CONFIG.name}`
-          : status === 'playing'
-            ? `Pause ${STATION_CONFIG.name}`
-            : `Play ${STATION_CONFIG.name} live`
+  const mainActionLabel = getMainActionLabel(status)
 
   // Polite screen-reader announcement; empty while idle so nothing is read on load.
   const liveRegionMessage =
@@ -370,137 +563,42 @@ export default function FloatingAudioPlayer() {
       aria-label={`${STATION_CONFIG.name} player`}
       className="sundown-player fixed bottom-0 left-0 right-0 z-50"
     >
-      {/* MOBILE expanded details — an overlay sheet anchored to the top of the
-          compact bar. Absolutely positioned so it never pushes page content, and
-          only present on phone widths. */}
-      <div
-        id="player-details-panel"
-        className={cn('absolute inset-x-0 bottom-full sm:hidden', !isExpanded && 'hidden')}
-      >
-        <div className="container mx-auto sundown-player-inner pb-2">
-          <div className="max-h-[70vh] overflow-y-auto rounded-xl border border-player-border bg-player-surface-raised px-4 py-4 shadow-xl">
-            <div className="flex items-start gap-3">
-              <PlayerArtwork show={currentShow} className="h-14 w-14" />
-              <div className="min-w-0 flex-1">
-                {isLiveContext && (
-                  <div className="mb-1">
-                    <LiveBadge />
-                  </div>
-                )}
-                {/* Full, non-truncated primary line — the compact bar truncates
-                    long track/programme names, so the expanded view shows them in
-                    full. */}
-                <p className="text-sm font-semibold leading-snug tracking-tight text-player-foreground">
-                  {primaryTitle}
-                </p>
-                {/* With a track on the primary line, name the programme providing
-                    it as context so the two never duplicate the same heading. */}
-                {nowPlayingLine && (
-                  <p className="mt-0.5 text-xs text-player-muted-foreground">
-                    {currentShow ? programmeTitle : 'Live radio'}
-                  </p>
-                )}
-                {currentShow?.genre && (
-                  <p className="mt-0.5 text-xs text-player-muted-foreground">{currentShow.genre}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center gap-2 text-xs text-player-muted-foreground">
-              <Clock className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              <span>{broadcastTimes ? `On air ${broadcastTimes}` : STATION_CONFIG.tagline}</span>
-            </div>
-
-            <div className="mt-3 border-t border-player-border pt-3">
-              <VolumeControl
-                volume={volume}
-                isMuted={isMuted}
-                setVolume={setVolume}
-                toggleMute={toggleMute}
-                muteClassName="h-10 w-10"
-                sliderWrapClassName="flex-1"
-                showPercentage
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="container mx-auto sundown-player-inner">
-        {/* MOBILE — phone-first compact bar: small artwork + programme label as a
-            single large expand target, with a prominent play/pause control. */}
-        <div className="flex items-center gap-2 py-2.5 sm:hidden">
-          <button
-            type="button"
-            onClick={() => setIsExpanded((expanded) => !expanded)}
-            aria-expanded={isExpanded}
-            aria-controls="player-details-panel"
-            className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
-          >
-            <PlayerArtwork show={currentShow} className="h-12 w-12" />
-            {/* The primary line (live track when available, else programme) takes
-                top priority and the full width; the LIVE state and context move
-                to the secondary line so long titles get as much room as possible
-                before truncating. */}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground">
-                {primaryTitle}
-              </span>
-              <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight">
-                {isLiveContext && <LiveBadge />}
-                <SecondaryLine
-                  hasError={hasError}
-                  isLoading={isLoading}
-                  isPlaying={isPlaying}
-                  statusLine={statusLine}
-                  secondaryText={secondaryDefault}
-                />
-              </span>
-            </span>
-            <span className="flex-shrink-0 text-player-muted-foreground" aria-hidden="true">
-              {isExpanded ? <CaretDown className="h-4 w-4" /> : <CaretUp className="h-4 w-4" />}
-            </span>
-          </button>
-
-          <MainControl
-            onClick={togglePlay}
-            label={mainActionLabel}
-            isActive={isActive}
-            isLoading={isLoading}
-            isPlaying={isPlaying}
-            hasError={hasError}
-            className="h-12 w-12"
-          />
-        </div>
-
-        {/* DESKTOP/TABLET — balanced three zones: the centre column is auto-sized
-            and the side columns share the remaining width equally, so the primary
-            control is always centred regardless of programme-name length. */}
-        <div className="hidden grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-3 sm:grid">
-          {/* LEFT — artwork, LIVE state, primary line (track or programme) and context */}
-          <div className="flex min-w-0 items-center gap-3">
-            <PlayerArtwork show={currentShow} className="h-12 w-12" />
-            <div className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-center gap-2">
-                {isLiveContext && <LiveBadge />}
-                <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground lg:text-base">
-                  {primaryTitle}
+      <Drawer open={isExpanded} onOpenChange={setIsExpanded}>
+        <div className="container mx-auto sundown-player-inner">
+          {/* MOBILE — phone-first compact bar: small artwork + programme label as
+              a single large expand target that opens the full player, with a
+              prominent play/pause control alongside. */}
+          <div className="flex items-center gap-2 py-2.5 sm:hidden">
+            <DrawerTrigger asChild>
+              <button
+                type="button"
+                className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
+              >
+                <span className="sr-only">Open full player: </span>
+                <PlayerArtwork show={currentShow} className="h-12 w-12" />
+                {/* The primary line (live track when available, else programme)
+                    takes top priority and the full width; the LIVE state and
+                    context move to the secondary line so long titles get as much
+                    room as possible before truncating. */}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground">
+                    {primaryTitle}
+                  </span>
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight">
+                    {isLiveContext && <LiveBadge />}
+                    <SecondaryLine
+                      hasError={hasError}
+                      isLoading={isLoading}
+                      isPlaying={isPlaying}
+                      statusLine={statusLine}
+                      secondaryText={secondaryDefault}
+                    />
+                  </span>
                 </span>
-              </div>
-              <div className="mt-0.5 text-xs leading-tight">
-                <SecondaryLine
-                  hasError={hasError}
-                  isLoading={isLoading}
-                  isPlaying={isPlaying}
-                  statusLine={statusLine}
-                  secondaryText={secondaryDefault}
-                />
-              </div>
-            </div>
-          </div>
+                <CaretUp className="h-4 w-4 flex-shrink-0 text-player-muted-foreground" aria-hidden="true" />
+              </button>
+            </DrawerTrigger>
 
-          {/* CENTRE — single, prominent play / pause / loading / retry control */}
-          <div className="justify-self-center">
             <MainControl
               onClick={togglePlay}
               label={mainActionLabel}
@@ -512,18 +610,84 @@ export default function FloatingAudioPlayer() {
             />
           </div>
 
-          {/* RIGHT — mute and volume (playback behaviour unchanged) */}
-          <VolumeControl
-            volume={volume}
-            isMuted={isMuted}
-            setVolume={setVolume}
-            toggleMute={toggleMute}
-            className="justify-end"
-            muteClassName="h-9 w-9"
-            sliderWrapClassName="hidden w-24 md:block lg:w-28"
-          />
+          {/* DESKTOP/TABLET — balanced three zones: the centre column is
+              auto-sized and the side columns share the remaining width equally,
+              so the primary control is always centred regardless of
+              programme-name length. */}
+          <div className="hidden grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-3 sm:grid">
+            {/* LEFT — artwork, LIVE state, primary line and context, as a single
+                expand target that opens the full player. */}
+            <DrawerTrigger asChild>
+              <button
+                type="button"
+                className="flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
+              >
+                <span className="sr-only">Open full player: </span>
+                <PlayerArtwork show={currentShow} className="h-12 w-12" />
+                <span className="flex min-w-0 flex-col">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {isLiveContext && <LiveBadge />}
+                    <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground lg:text-base">
+                      {primaryTitle}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-tight">
+                    <SecondaryLine
+                      hasError={hasError}
+                      isLoading={isLoading}
+                      isPlaying={isPlaying}
+                      statusLine={statusLine}
+                      secondaryText={secondaryDefault}
+                    />
+                  </span>
+                </span>
+                <CaretUp className="h-4 w-4 flex-shrink-0 text-player-muted-foreground" aria-hidden="true" />
+              </button>
+            </DrawerTrigger>
+
+            {/* CENTRE — single, prominent play / pause / loading / retry control */}
+            <div className="justify-self-center">
+              <MainControl
+                onClick={togglePlay}
+                label={mainActionLabel}
+                isActive={isActive}
+                isLoading={isLoading}
+                isPlaying={isPlaying}
+                hasError={hasError}
+                className="h-12 w-12"
+              />
+            </div>
+
+            {/* RIGHT — mute and volume (playback behaviour unchanged) */}
+            <VolumeControl
+              volume={volume}
+              isMuted={isMuted}
+              setVolume={setVolume}
+              toggleMute={toggleMute}
+              className="justify-end"
+              muteClassName="h-9 w-9"
+              sliderWrapClassName="hidden w-24 md:block lg:w-28"
+            />
+          </div>
         </div>
-      </div>
+
+        {/* Expanded full player — a portal Drawer (outside the measured root) that
+            reuses the dark player surface. Modal, so it traps focus and closes on
+            Escape, the overlay, or the close control, and returns focus to the
+            expand trigger; playback keeps running behind it. */}
+        <DrawerContent className="sundown-player border-player-border bg-player-surface text-player-foreground focus:outline-none">
+          <ExpandedPlayerPanel
+            show={currentShow}
+            broadcastTimes={broadcastTimes}
+            primaryTitle={primaryTitle}
+            nowPlayingLine={nowPlayingLine}
+            programmeTitle={programmeTitle}
+            isLiveContext={isLiveContext}
+            recentTracks={recentTracks}
+            onNavigate={() => setIsExpanded(false)}
+          />
+        </DrawerContent>
+      </Drawer>
 
       {/* Live status for screen readers — polite so it doesn't interrupt */}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
