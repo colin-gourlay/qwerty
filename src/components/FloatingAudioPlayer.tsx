@@ -295,8 +295,6 @@ export default function FloatingAudioPlayer() {
             ? `Playing ${currentShow ? currentShow.name : STATION_CONFIG.name}`
             : ''
 
-  const detailsLabel = isExpanded ? 'Hide player details' : 'Show player details'
-
   return (
     <div
       ref={rootRef}
@@ -361,7 +359,6 @@ export default function FloatingAudioPlayer() {
             onClick={() => setIsExpanded((expanded) => !expanded)}
             aria-expanded={isExpanded}
             aria-controls="player-details-panel"
-            aria-label={detailsLabel}
             className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
           >
             <PlayerArtwork show={currentShow} className="h-12 w-12" />
