@@ -129,6 +129,13 @@
   --font-serif: Merriweather;
   --spacing: 0.3rem;
 
+  /* Height reserved at the bottom of the page so fixed-position content clears
+     the persistent player. Kept as a live measurement (set from JS in
+     FloatingAudioPlayer) so page content stays clear of the bar across text
+     zoom, orientation changes, breakpoints and the bottom safe-area inset; the
+     value here is only the pre-hydration fallback. */
+  --player-height: 5rem;
+
   /* Persistent player — a self-contained dark Sundown Radio identity that holds
      up on both light and dark pages. A deep charcoal / deep-purple surface
      (brand hue ~285) with a warm sunset accent (hue ~66) for the primary
@@ -222,6 +229,33 @@
   box-shadow:
     0 -1px 0 0 oklch(0.8 0.148 66 / 0.22),
     0 -16px 36px -24px oklch(0 0 0 / 0.7);
+  /* Keep the bar clear of the bottom safe-area inset (home indicator / rounded
+     corners). The padding is inside the box, so the surface still fills to the
+     screen edge and the measured --player-height includes this clearance. */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Horizontal gutter for the player's content that also clears notches and
+   rounded corners in landscape. It mirrors the page gutter (px-4 / sm:px-6 /
+   lg:px-8, kept in sync with --spacing) and grows to the safe-area inset when
+   that is larger, so the player content aligns with the header and footer. */
+.sundown-player-inner {
+  padding-left: max(calc(var(--spacing) * 4), env(safe-area-inset-left));
+  padding-right: max(calc(var(--spacing) * 4), env(safe-area-inset-right));
+}
+
+@media (min-width: 640px) {
+  .sundown-player-inner {
+    padding-left: max(calc(var(--spacing) * 6), env(safe-area-inset-left));
+    padding-right: max(calc(var(--spacing) * 6), env(safe-area-inset-right));
+  }
+}
+
+@media (min-width: 1024px) {
+  .sundown-player-inner {
+    padding-left: max(calc(var(--spacing) * 8), env(safe-area-inset-left));
+    padding-right: max(calc(var(--spacing) * 8), env(safe-area-inset-right));
+  }
 }
 
 /* The shadcn Slider is styled for light surfaces; re-tint its parts for the

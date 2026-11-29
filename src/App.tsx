@@ -105,7 +105,7 @@ export default function App() {
     <AudioPlayerProvider streamUrl={STREAM_URL}>
       <BrowserRouter>
         <TitleManager />
-        <div className="min-h-screen bg-background flex flex-col pb-20 sm:pb-24">
+        <div className="min-h-screen bg-background flex flex-col pb-[var(--player-height)]">
           <a
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:shadow-lg"
