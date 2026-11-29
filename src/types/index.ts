@@ -39,6 +39,11 @@ export interface Show {
   }
 }
 
+export interface NowPlayingTrack {
+  artist: string | null
+  title: string
+}
+
 export interface ScheduleSlot {
   day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday'
   startTime: string
@@ -105,6 +110,14 @@ export interface StationConfig {
   }
   tunein?: string
   radioGarden?: string
+  // Optional live "now playing" track feed for the persistent player. Left
+  // undefined until a trustworthy, browser-reachable (HTTPS + CORS) endpoint is
+  // confirmed — see docs/now-playing-metadata.md. When unset, the player shows
+  // the programme name and a neutral "Live radio" indicator and makes no
+  // network requests for metadata.
+  nowPlaying?: {
+    url: string
+  }
 }
 
 export interface GigEvent {

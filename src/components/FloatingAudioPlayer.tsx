@@ -4,10 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 import { resolveAssetUrl } from '@/lib/asset-url'
-import type { Show } from '@/types'
+import type { Show, NowPlayingTrack } from '@/types'
 import { useAudioPlayer } from './AudioPlayerContext'
 import { STATION_CONFIG } from '@/data/config'
 import { useCurrentShow } from '@/hooks/use-current-show'
+import { useNowPlaying } from '@/hooks/use-now-playing'
+import { formatNowPlayingAnnouncement, formatNowPlayingLine, isSameTrack, isSpeechProgramme } from '@/lib/now-playing'
 import stationArtwork from '@/assets/images/sundown-radio-logo.png'
 import SoundWave from './SoundWave'
 
@@ -15,6 +17,11 @@ import SoundWave from './SoundWave'
 // and above it the balanced desktop three-zone layout takes over. Matches the
 // Tailwind `sm` breakpoint used for the layout swap in the markup.
 const DESKTOP_BREAKPOINT = '(min-width: 640px)'
+
+// Settle delay before a changed track is announced to screen readers. Rapid or
+// flapping feed updates within this window are coalesced so the polite live
+// region is never read out disruptively; the visible line still updates at once.
+const NOW_PLAYING_ANNOUNCE_DELAY_MS = 3500
 
 // Programme artwork tile, shared by the compact bar, the desktop layout and the
 // expanded details panel. It reserves a fixed square footprint so swapping
@@ -233,10 +240,18 @@ function VolumeControl({
 export default function FloatingAudioPlayer() {
   const { status, isPlaying, isLoading, isActive, hasError, volume, isMuted, togglePlay, setVolume, toggleMute } = useAudioPlayer()
   const { currentShow, currentSlot } = useCurrentShow()
+  // Live track metadata, polled independently of the audio stream (see
+  // useNowPlaying / docs/now-playing-metadata.md). Inert unless a trustworthy
+  // feed is configured, in which case `track` is the current, trusted song.
+  const { track } = useNowPlaying()
   // On phones the lower-priority details (broadcast times, extra metadata and
   // volume) live in an expandable panel so the compact bar can prioritise the
   // programme label and a large play/pause target.
   const [isExpanded, setIsExpanded] = useState(false)
+  // Debounced copy of the track used only for the screen-reader announcement, so
+  // rapid feed changes do not produce disruptive readouts (the visible line
+  // updates immediately).
+  const [announcedTrack, setAnnouncedTrack] = useState<NowPlayingTrack | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Publish the collapsed bar height as --player-height so page content reserves
@@ -271,10 +286,30 @@ export default function FloatingAudioPlayer() {
     return () => query.removeEventListener('change', collapseOnDesktop)
   }, [])
 
-  // The programme name is the single most important label. When nothing is
-  // scheduled we fall back to the station name so the bar always has a primary
-  // title — but we never show both at once.
-  const primaryTitle = currentShow ? currentShow.name : STATION_CONFIG.name
+  // A clearly speech-led programme (e.g. "News & Talk") usually leaves a stale
+  // song in the feed, so suppress track details during talk and show programme
+  // context instead. The trust/freshness filtering already lives in the hook.
+  const nowPlayingTrack = track && !isSpeechProgramme(currentShow?.genre) ? track : null
+  const nowPlayingLine = nowPlayingTrack ? formatNowPlayingLine(nowPlayingTrack) : null
+
+  // Debounce + change-gate the screen-reader announcement so rapid or flapping
+  // updates are not read out disruptively; the visible line is never debounced.
+  useEffect(() => {
+    if (isSameTrack(announcedTrack, nowPlayingTrack)) return
+    const timer = window.setTimeout(() => setAnnouncedTrack(nowPlayingTrack), NOW_PLAYING_ANNOUNCE_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [nowPlayingTrack, announcedTrack])
+
+  // The programme name is the stable station context. When a trusted track is
+  // available it becomes the primary line and the programme moves to the
+  // secondary context line, so the two lines never repeat the same heading. When
+  // no programme is scheduled we fall back to the station name.
+  const programmeTitle = currentShow ? currentShow.name : STATION_CONFIG.name
+  const primaryTitle = nowPlayingLine ?? programmeTitle
+
+  // Whether the station is broadcasting live right now: a scheduled programme or
+  // a live track both qualify, so the LIVE indicator can show even off-schedule.
+  const isLiveContext = Boolean(currentShow) || Boolean(nowPlayingTrack)
 
   // Broadcast window for the current programme, e.g. "18:00–22:00".
   const broadcastTimes = currentSlot ? `${currentSlot.startTime}–${currentSlot.endTime}` : null
@@ -289,9 +324,17 @@ export default function FloatingAudioPlayer() {
           ? 'Buffering…'
           : null
 
-  // Default secondary line when playback is idle or playing: the broadcast times
-  // for the current programme, or the station tagline when off schedule.
-  const secondaryDefault = currentShow ? broadcastTimes : STATION_CONFIG.tagline
+  // Default secondary line when playback is idle or playing. With a track on the
+  // primary line this carries the programme context; otherwise it falls back to
+  // the broadcast times, a neutral "Live radio" indicator, or the station
+  // tagline — never a fabricated track.
+  const secondaryDefault = nowPlayingLine
+    ? currentShow
+      ? programmeTitle
+      : 'Live radio'
+    : currentShow
+      ? broadcastTimes ?? 'Live radio'
+      : STATION_CONFIG.tagline
 
   // Main control acts as play / stop-while-loading / pause / retry. It is never
   // disabled, so a stuck connection can always be stopped.
@@ -315,7 +358,9 @@ export default function FloatingAudioPlayer() {
         : status === 'buffering'
           ? 'Buffering stream'
           : status === 'playing'
-            ? `Playing ${currentShow ? currentShow.name : STATION_CONFIG.name}`
+            ? announcedTrack
+              ? `Now playing ${formatNowPlayingAnnouncement(announcedTrack)}${currentShow ? `, ${currentShow.name}` : ''}`
+              : `Playing ${currentShow ? currentShow.name : STATION_CONFIG.name}`
             : ''
 
   return (
@@ -337,16 +382,24 @@ export default function FloatingAudioPlayer() {
             <div className="flex items-start gap-3">
               <PlayerArtwork show={currentShow} className="h-14 w-14" />
               <div className="min-w-0 flex-1">
-                {currentShow && (
+                {isLiveContext && (
                   <div className="mb-1">
                     <LiveBadge />
                   </div>
                 )}
-                {/* Full, non-truncated programme title — the compact bar truncates
-                    long names, so the expanded view always shows them in full. */}
+                {/* Full, non-truncated primary line — the compact bar truncates
+                    long track/programme names, so the expanded view shows them in
+                    full. */}
                 <p className="text-sm font-semibold leading-snug tracking-tight text-player-foreground">
                   {primaryTitle}
                 </p>
+                {/* With a track on the primary line, name the programme providing
+                    it as context so the two never duplicate the same heading. */}
+                {nowPlayingLine && (
+                  <p className="mt-0.5 text-xs text-player-muted-foreground">
+                    {currentShow ? programmeTitle : 'Live radio'}
+                  </p>
+                )}
                 {currentShow?.genre && (
                   <p className="mt-0.5 text-xs text-player-muted-foreground">{currentShow.genre}</p>
                 )}
@@ -385,15 +438,16 @@ export default function FloatingAudioPlayer() {
             className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-player-accent focus-visible:ring-offset-2 focus-visible:ring-offset-player-surface"
           >
             <PlayerArtwork show={currentShow} className="h-12 w-12" />
-            {/* Programme label takes top priority and the full line width; the
-                LIVE state and broadcast times move to the secondary line so long
-                titles get as much room as possible before truncating. */}
+            {/* The primary line (live track when available, else programme) takes
+                top priority and the full width; the LIVE state and context move
+                to the secondary line so long titles get as much room as possible
+                before truncating. */}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground">
                 {primaryTitle}
               </span>
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-tight">
-                {currentShow && <LiveBadge />}
+                {isLiveContext && <LiveBadge />}
                 <SecondaryLine
                   hasError={hasError}
                   isLoading={isLoading}
@@ -423,12 +477,12 @@ export default function FloatingAudioPlayer() {
             and the side columns share the remaining width equally, so the primary
             control is always centred regardless of programme-name length. */}
         <div className="hidden grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-3 sm:grid">
-          {/* LEFT — artwork, LIVE state, programme name and times */}
+          {/* LEFT — artwork, LIVE state, primary line (track or programme) and context */}
           <div className="flex min-w-0 items-center gap-3">
             <PlayerArtwork show={currentShow} className="h-12 w-12" />
             <div className="flex min-w-0 flex-col">
               <div className="flex min-w-0 items-center gap-2">
-                {currentShow && <LiveBadge />}
+                {isLiveContext && <LiveBadge />}
                 <span className="truncate text-sm font-semibold leading-tight tracking-tight text-player-foreground lg:text-base">
                   {primaryTitle}
                 </span>

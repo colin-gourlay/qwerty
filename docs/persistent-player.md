@@ -116,6 +116,37 @@ a separate piece of information — so it stays out of the accessibility tree.
   later gets a fresh attempt. The image is lazy-loaded and async-decoded and the
   fallback is only fetched when actually needed.
 
+### Live track metadata
+
+The player can show the current **track** ("Artist — Track") on top of the
+programme context when a trustworthy live feed is configured. This is descriptive
+only — there is **no** track progress, elapsed time, seeking or skipping, because
+the stream is a single continuous live output. See
+[`now-playing-metadata.md`](./now-playing-metadata.md) for the full audit,
+feed-shape support and the enabling steps.
+
+- `useNowPlaying` (`src/hooks/use-now-playing.ts`) polls the configured feed on
+  **its own timer and `AbortController`**, completely decoupled from the audio
+  element: a slow, failing, or CORS/mixed-content-blocked metadata request can
+  never stall, pause or restart playback. It is **inert** (no network requests)
+  unless a feed URL is set via `VITE_NOW_PLAYING_URL` or
+  `STATION_CONFIG.nowPlaying.url`, so the default build behaves exactly as before.
+- Parsing and trust rules live in the pure, dependency-free
+  `src/lib/now-playing.ts` (parse the common SHOUTcast/Icecast/AzuraCast/simple
+  shapes, reject placeholders/idents/station-name echoes, drop stale reads after
+  `NOW_PLAYING_STALE_MS`). Track details are also suppressed during clearly
+  speech-led programmes (`isSpeechProgramme`).
+- When a trusted track exists it becomes the **primary line** and the programme
+  moves to the secondary context line, so the two never repeat the same heading.
+  Otherwise the player falls back to the programme name and a neutral **Live
+  radio** indicator — never a fabricated track. Long track/artist names truncate
+  with an ellipsis inside `min-w-0` columns (full text in the mobile details
+  panel), and the polite screen-reader announcement is debounced and change-gated
+  so rapid feed updates are not read out disruptively.
+- No album artwork is shown for tracks: these feeds do not reliably provide cover
+  art and it carries licensing constraints, so the programme/station artwork
+  above is reused unchanged.
+
 ## Responsive layout
 
 The player is **phone-first**, not a shrunken desktop toolbar. The two layouts
@@ -237,6 +268,13 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    artwork loads under the deployed base; and always fall back to the bundled
    canonical Sundown Radio logo on a missing programme or image `onError`. The
    tile stays `aria-hidden` because the programme name already names it.
+8. Keep live track metadata decoupled and optional. Fetch it only through
+   `useNowPlaying`, which owns its own timer/`AbortController` and never touches
+   the audio element, so a metadata outage can never affect playback; keep it
+   inert unless a feed URL is configured. Keep parsing/trust rules pure in
+   `src/lib/now-playing.ts`. Never add track progress, elapsed time, seek, skip,
+   or album artwork, and keep the fallback to programme context + a neutral
+   "Live radio" indicator. See [`now-playing-metadata.md`](./now-playing-metadata.md).
 
 ## Acceptance checklist
 
@@ -261,3 +299,10 @@ To preserve uninterrupted playback across navigation, keep these invariants:
       schedule changes, with the canonical Sundown Radio logo as a dependable
       fallback for missing or broken images — a fixed square, decorative tile
       that never shifts layout or interrupts playback.
+- [x] Live track metadata ("Artist — Track") is shown when a trustworthy feed is
+      configured and updates in place while playing and across navigation;
+      incomplete, stale, generic or talk-segment metadata falls back to the
+      programme name and a neutral "Live radio" indicator without interrupting
+      playback. Long titles truncate without overlapping controls, and no
+      misleading on-demand controls (progress, seek, skip) are introduced — see
+      [`now-playing-metadata.md`](./now-playing-metadata.md).
