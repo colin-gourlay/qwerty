@@ -1,17 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle, Radio, CaretUp, CaretDown, Clock } from '@phosphor-icons/react'
+import { Play, Pause, SpeakerHigh, SpeakerSlash, SpinnerGap, ArrowClockwise, WarningCircle, CaretUp, CaretDown, Clock } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
+import { resolveAssetUrl } from '@/lib/asset-url'
 import type { Show } from '@/types'
 import { useAudioPlayer } from './AudioPlayerContext'
 import { STATION_CONFIG } from '@/data/config'
 import { useCurrentShow } from '@/hooks/use-current-show'
+import stationArtwork from '@/assets/images/sundown-radio-logo.png'
 import SoundWave from './SoundWave'
-
-// Fallback artwork tint used when the current programme has no colour of its own
-// (keeps the artwork tile branded even during an off-schedule gap).
-const FALLBACK_ARTWORK_COLOR = 'oklch(0.38 0.15 285)'
 
 // Below this width the player uses its dedicated phone-first compact layout; at
 // and above it the balanced desktop three-zone layout takes over. Matches the
@@ -19,21 +17,46 @@ const FALLBACK_ARTWORK_COLOR = 'oklch(0.38 0.15 285)'
 const DESKTOP_BREAKPOINT = '(min-width: 640px)'
 
 // Programme artwork tile, shared by the compact bar, the desktop layout and the
-// expanded details panel. Decorative, so it is hidden from assistive tech.
-function PlayerArtwork({ show, className, iconClassName }: { show: Show | null; className?: string; iconClassName?: string }) {
+// expanded details panel. It reserves a fixed square footprint so swapping
+// artwork never shifts the surrounding layout, shows the on-air programme's own
+// image when one is configured, and falls back to the canonical Sundown Radio
+// logo whenever a programme has no artwork or its image fails to load. It is
+// decorative — the programme name is always shown alongside it — so it is hidden
+// from assistive tech.
+function PlayerArtwork({ show, className }: { show: Show | null; className?: string }) {
+  // Public artwork paths are resolved against the deployed base URL so a
+  // configured programme image (e.g. Sundown Sessions) loads under any sub-path.
+  const programmeArtwork = show?.image ? resolveAssetUrl(show.image) : null
+
+  // Remember which source failed to load rather than a bare boolean: when the
+  // on-air programme changes, the new source no longer matches the failed one,
+  // so a single broken image never suppresses a later programme's artwork — and
+  // a programme returning later gets a fresh attempt — without an extra effect.
+  const [failedArtwork, setFailedArtwork] = useState<string | null>(null)
+
+  const showProgrammeArtwork = programmeArtwork !== null && programmeArtwork !== failedArtwork
+
   return (
     <div
-      className={cn('relative flex-shrink-0 overflow-hidden rounded-lg border border-player-border shadow-sm', className)}
-      style={{ backgroundColor: show?.color ?? FALLBACK_ARTWORK_COLOR }}
+      className={cn(
+        'relative aspect-square flex-shrink-0 overflow-hidden rounded-lg border border-player-border bg-player-surface-raised shadow-sm',
+        className,
+      )}
       aria-hidden="true"
     >
-      {show?.image ? (
-        <img src={show.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-      ) : (
-        <span className="flex h-full w-full items-center justify-center text-white">
-          <Radio weight="fill" className={cn('h-6 w-6', iconClassName)} />
-        </span>
-      )}
+      <img
+        src={showProgrammeArtwork ? programmeArtwork : stationArtwork}
+        alt=""
+        className="h-full w-full object-cover"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => {
+          // Only a failed programme image falls back; the bundled station logo is
+          // the last resort, so ignoring its (unexpected) errors avoids a loop.
+          if (showProgrammeArtwork) setFailedArtwork(programmeArtwork)
+        }}
+      />
     </div>
   )
 }
@@ -312,7 +335,7 @@ export default function FloatingAudioPlayer() {
         <div className="container mx-auto sundown-player-inner pb-2">
           <div className="max-h-[70vh] overflow-y-auto rounded-xl border border-player-border bg-player-surface-raised px-4 py-4 shadow-xl">
             <div className="flex items-start gap-3">
-              <PlayerArtwork show={currentShow} className="h-14 w-14" iconClassName="h-7 w-7" />
+              <PlayerArtwork show={currentShow} className="h-14 w-14" />
               <div className="min-w-0 flex-1">
                 {currentShow && (
                   <div className="mb-1">
