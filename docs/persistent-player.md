@@ -287,8 +287,13 @@ To preserve uninterrupted playback across navigation, keep these invariants:
    URLs and `tel:` / `mailto:` links.
 5. Keep the player a self-contained dark surface: style it from the `--player-*`
    tokens / `.sundown-player` rules in `src/index.css` rather than the page-level
-   `card`/`primary` tokens, so its contrast holds on both light and dark pages,
-   and keep decorative motion behind `prefers-reduced-motion`.
+   `card`/`primary` tokens, so its contrast holds on both light and dark pages
+   (all `--player-*` pairs clear WCAG AA — see
+   [`player-accessibility.md`](./player-accessibility.md)). Keep decorative motion
+   behind `prefers-reduced-motion`, and keep the `@media (forced-colors: active)`
+   focus/outline rules: the focus ring is a box-shadow that forced-colors drops
+   and the shadcn controls set `outline-style: none`, so those rules are the only
+   thing keeping keyboard focus visible in Windows High Contrast mode.
 6. Keep the bar's reserved space measured, not hard-coded. The page clears the
    fixed player via `--player-height` (published from the `ResizeObserver` in
    `FloatingAudioPlayer` and consumed as `pb-[var(--player-height)]` in
@@ -359,3 +364,8 @@ To preserve uninterrupted playback across navigation, keep these invariants:
       playback. Long titles truncate without overlapping controls, and no
       misleading on-demand controls (progress, seek, skip) are introduced — see
       [`now-playing-metadata.md`](./now-playing-metadata.md).
+- [x] The player passes a WCAG 2.2 AA accessibility & usability audit — keyboard
+      operable with contextual, state-reflecting control names, AA-passing
+      contrast, debounced polite announcements, reduced-motion handling, and a
+      forced-colors focus fallback. The audit and the manual regression test cases
+      live in [`player-accessibility.md`](./player-accessibility.md).
